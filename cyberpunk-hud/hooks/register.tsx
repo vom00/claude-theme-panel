@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Agent, Hud, Look } from '../types'
-import { AGENT_LINGER_MS, EMPTY, groupCategories, normalize, renderHud, renderStrip, STRIP_H, STRIP_W, sweepAgents } from './core'
+import { AGENT_LINGER_MS, CONTEXT_CAP, contextOf, EMPTY, groupCategories, normalize, renderHud, renderStrip, STRIP_H, STRIP_W, sweepAgents } from './core'
 import { cardOf, paletteOf } from './palette'
 import { MINI_H, MINI_W, PANEL_H, PANEL_W, renderMini, renderPanel } from './panel'
 import { PORTRAIT, PORTRAIT_H, PORTRAIT_W } from './portrait'
@@ -102,10 +102,8 @@ async function readBreakdown($: EngineInterface) {
   if (!u || !b) return
   await put($, s => ({
     ...s,
-    cats: groupCategories(b.categories, b.rawMaxTokens),
-    ctxPct: u.context.percent ?? s.ctxPct,
-    ctxTokens: u.context.tokens ?? s.ctxTokens,
-    ctxWindow: u.context.window || s.ctxWindow,
+    cats: groupCategories(b.categories, Math.min(b.rawMaxTokens, CONTEXT_CAP)),
+    ...contextOf(u.context, s),
     limits: u.rateLimits.length ? u.rateLimits.map(limitOf) : s.limits,
   }))
 }
@@ -135,9 +133,7 @@ export const register: Register = on => {
       return {
         ...s,
         startedAt: u?.startedAt ?? (s.startedAt || t),
-        ctxPct: u?.context.percent ?? s.ctxPct,
-        ctxTokens: u?.context.tokens ?? s.ctxTokens,
-        ctxWindow: u?.context.window || s.ctxWindow,
+        ...(u ? contextOf(u.context, s) : {}),
         limits: u?.rateLimits.length ? u.rateLimits.map(limitOf) : s.limits,
         costUsd: u?.cost?.usd ?? s.costUsd,
       }
@@ -282,9 +278,7 @@ export const register: Register = on => {
   on('session.measure', async ($, e, next) => {
     await put($, s => ({
       ...s,
-      ctxPct: e.context.percent ?? s.ctxPct,
-      ctxTokens: e.context.tokens ?? s.ctxTokens,
-      ctxWindow: e.context.window || s.ctxWindow,
+      ...contextOf(e.context, s),
       limits: e.rateLimits.length ? e.rateLimits.map(limitOf) : s.limits,
       costUsd: e.cost?.usd ?? s.costUsd,
     }))

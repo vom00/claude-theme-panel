@@ -481,6 +481,24 @@ export function inPhase(svg: string, phaseNow: number): string {
 }
 
 /** Groups a /context breakdown into the three legend groups, in percent of its window. */
+/** The context the HUD measures against: the app's window, held to this many tokens at most. */
+export const CONTEXT_CAP = 400_000
+
+/**
+ * The context fields from a reading (`tokens`, `window`, `percent`), measured against
+ * CONTEXT_CAP when the window is larger: 124K of a 1M window reads 31% of 400K.
+ */
+export function contextOf(
+  c: { tokens?: number | null; window?: number | null; percent?: number | null },
+  s: Pick<Hud, 'ctxPct' | 'ctxTokens' | 'ctxWindow'>,
+): Pick<Hud, 'ctxPct' | 'ctxTokens' | 'ctxWindow'> {
+  const tokens = c.tokens ?? s.ctxTokens
+  const full = c.window || s.ctxWindow
+  const window = full > 0 ? Math.min(full, CONTEXT_CAP) : full
+  const pct = tokens !== null && window > 0 ? Math.min(100, (tokens / window) * 100) : (c.percent ?? s.ctxPct)
+  return { ctxTokens: tokens, ctxWindow: window, ctxPct: pct }
+}
+
 export function groupCategories(
   cats: ReadonlyArray<{ name: string; tokens: number; kind: string }>,
   windowTokens: number,
