@@ -1,5 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
-import type { TestBody } from 'claude-code/testing'
+import type { Plugin, TestBody } from 'claude-code/testing'
 import type { ThemeSetArgs } from 'claude-code'
 
 import { CATALOG } from './catalog'
@@ -263,4 +263,33 @@ test('every theme is on its night look, even at noon', async ($, on) => {
     expect(sets.at(-1)?.backdrop?.scene).toBe(slug)
     expect(sets.at(-1)?.overrideColorScheme).toBe('dark')
   }
+})
+
+// Stands for theme-examples' fireworks: a mod that sets its own backdrop, then clears it.
+const FIREWORKS = {
+  name: 'fireworks-like',
+  register(on) {
+    on('command.run', { command: 'boom' }, async ($, e) => {
+      if (e.args === 'set') await $.theme.set({ backdrop: { scene: 'fireworks-night', glass: { blur: 10, opacity: 0.45 } } })
+      else await $.theme.clear()
+      return { text: 'ok' }
+    })
+  },
+} satisfies Plugin
+
+test("another mod's theme or clear does not keep the window", { plugins: [FIREWORKS] }, async ($, on) => {
+  const sets = engine(on, { current: 'deep-reef' })
+  let clears = 0
+  on('theme.clear', () => {
+    clears += 1
+    return { value: undefined as never }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const run = (args: string) => $.command.run({ command: 'boom', args } as Parameters<typeof $.command.run>[0])
+  await run('set')
+  expect(sets.at(-2)?.backdrop?.scene).toBe('fireworks-night')
+  expect(sets.at(-1)?.backdrop?.scene).toBe('deep-reef')
+  await run('clear')
+  expect(clears).toBe(1)
+  expect(sets.at(-1)?.backdrop?.scene).toBe('deep-reef')
 })

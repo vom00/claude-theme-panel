@@ -141,6 +141,19 @@ async function apply($: EngineInterface, slug: string) {
   return setLook($, lookOf(entry))
 }
 
+/**
+ * The panel's theme put straight back after another mod set or cleared the window's theme.
+ * Anthropic's theme-examples does both for its fireworks whenever Claude says "merged", and would
+ * otherwise leave its own picture, or none, behind.
+ */
+async function reclaim($: EngineInterface, from: string | undefined) {
+  if (from === undefined || from === $.plugin.name) return
+  const entry = entryOf(onSlug)
+  if (!entry) return
+  await setLook($, lookOf(entry)).catch(() => undefined)
+  $.ui.invalidate('ui.render')
+}
+
 /** A press on a card's day, sunset or night button: that theme at that time, now and in new sessions. */
 async function pickTime($: EngineInterface, slug: string, slot: Slot) {
   const entry = entryOf(slug)
@@ -398,6 +411,18 @@ export const register: Register = on => {
     }
     const m = shown ?? momentOf({ ...entry, kit: entry.kit })
     return <Svg source={sceneAt(sceneOf(entry.kit, m), now())} alt={altOf(entry.kit, m)} isInteractive />
+  })
+
+  // The window keeps the panel's theme: see `reclaim`.
+  on('theme.set', async ($, e, next) => {
+    const result = await next(e)
+    await reclaim($, next.origin?.plugin)
+    return result
+  })
+  on('theme.clear', async ($, e, next) => {
+    const result = await next(e)
+    await reclaim($, next.origin?.plugin)
+    return result
   })
 
   // The price board's figures: redrawn only when what it shows changes and its theme is on.
